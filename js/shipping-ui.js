@@ -45,7 +45,7 @@ import { initPhotos, openPhotos, photoButton, photoOfButton, photosOn } from './
 import { askPhotos } from './camera.js';
 import { queuePhotos } from './photos.js';
 import * as timing from './scan-timing.js';
-import { claimsText, cleanMark, transmittalCounts, findLoad, formatWeight, lastLoaded, leftToLoad, loadSequences, loadTotals, markLoaded, mergeLoadRows, pickRemaining, takeRemaining, toLoad } from './shipping.js';
+import { claimsText, cleanMark, transmittalCounts, findLoad, formatWeight, lastLoaded, leftToLoad, loadSequences, loadTotals, markLoaded, mergeLoadRows, pickRemaining, splitMarkQty, takeRemaining, toLoad } from './shipping.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -362,6 +362,12 @@ export function scan(raw, { manual = false } = {}) {
     setPalletArmed(false);
     return startPallet(raw, { manual });
   }
+  // "52312003-4" (a job mark with a quantity after it) is a pallet of 4 of that mark, with the
+  // count already given so the keypad isn't asked. A scan that is itself a mark is never split.
+  const qtyScan = !checking && !pairing && splitMarkQty(raw);
+  if (qtyScan && isJobMark(qtyScan.mark) && !isJobMark(cleanMark(raw))) {
+    return startPallet(qtyScan.mark, { manual, preset: qtyScan.qty });
+  }
   // A draft check is a throwaway practice run: typed marks need no photo there.
   const needsPhoto = manual && photosOn() && !(checking && stacks.isDraft(selectedLoad()));
   // A barcode on the job's code list (js/piece-codes.js) stands for one piece of its mark, whether
@@ -517,7 +523,8 @@ function armPallet() {
   if (palletArmed) toast('New pallet: scan the mark of one of its pieces, or type it on the Keypad', 5000);
 }
 
-async function startPallet(raw, { manual = false } = {}) {
+// `preset` is a count already given on the scan ("52312003-4"): no keypad, but the same limits.
+async function startPallet(raw, { manual = false, preset = null } = {}) {
   const mark = cleanMark(raw);
   const open = selectedLoad();
   if (!mark || !open) return null;
@@ -535,12 +542,21 @@ async function startPallet(raw, { manual = false } = {}) {
     return null;
   }
   const max = Math.min(left, MAX_PALLET);
-  const count = await openKeypad({
-    mode: 'qty', max, okLabel: photosOn() ? 'Next: photos' : 'Make pallet',
-    title: `How many ${mark} on the pallet?`,
-    note: `${left} ${mark} left to load on ${ship.job}${left > MAX_PALLET ? ` (at most ${MAX_PALLET} on one pallet)` : ''}.`,
-  });
-  focusScanner();
+  let count = preset;
+  if (preset) {
+    if (preset > max) {
+      flashFeedback('bad');
+      showBlock({ title: 'Not that many left', mark, message: `${mark}: ${preset} asked for, but ${max} can go on one pallet now (${left} left to load on ${ship.job}).` });
+      return null;
+    }
+  } else {
+    count = await openKeypad({
+      mode: 'qty', max, okLabel: photosOn() ? 'Next: photos' : 'Make pallet',
+      title: `How many ${mark} on the pallet?`,
+      note: `${left} ${mark} left to load on ${ship.job}${left > MAX_PALLET ? ` (at most ${MAX_PALLET} on one pallet)` : ''}.`,
+    });
+    focusScanner();
+  }
   const qty = Number(count);
   if (!count || !(qty >= 1)) return null;
   let shots = [];
