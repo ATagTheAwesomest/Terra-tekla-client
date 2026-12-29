@@ -9,6 +9,18 @@ export function cleanMark(raw) {
   return normalizeMark(raw).replace(/-+$/, '');
 }
 
+// "52312003-4" is mark 52312003 with a quantity of 4. Only a whole number after
+// the last "-" counts, so a mark like 1001-C1, 1001-1 (if that is itself a mark,
+// which the caller checks first) or a hand-typed 1099-X1- is not a quantity.
+export function splitMarkQty(raw) {
+  const m = /^(.+)-(\d{1,3})$/.exec(normalizeMark(raw));
+  if (!m) return null;
+  const qty = Number(m[2]);
+  const mark = cleanMark(m[1]);
+  if (!mark || qty < 1) return null;
+  return { mark, qty };
+}
+
 export function findLoad(loads, id) {
   return loads.find((l) => l.id === id) ?? null;
 }

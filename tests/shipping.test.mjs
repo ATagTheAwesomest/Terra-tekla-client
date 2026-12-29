@@ -5,7 +5,17 @@ import assert from 'node:assert/strict';
 
 import { LB_PER_KG } from '../js/api.js';
 import { parseLoads, parseRemaining } from '../js/pf-loads.js';
-import { claimsText, cleanMark, lastLoaded, loadSequences, loadTotals, pickRemaining, transmittalCounts, stackTotals, takeRemaining, toLoad } from '../js/shipping.js';
+import { claimsText, cleanMark, lastLoaded, loadSequences, loadTotals, pickRemaining, splitMarkQty, transmittalCounts, stackTotals, takeRemaining, toLoad } from '../js/shipping.js';
+
+test('splitMarkQty: a trailing -N is a quantity, other hyphenated marks are not', () => {
+  assert.deepEqual(splitMarkQty('52312003-4'), { mark: '52312003', qty: 4 });
+  assert.deepEqual(splitMarkQty(' 52312003-12 '), { mark: '52312003', qty: 12 });
+  assert.equal(splitMarkQty('1001-C1'), null);
+  assert.equal(splitMarkQty('1099-X1-'), null);
+  assert.equal(splitMarkQty('52312003'), null);
+  assert.equal(splitMarkQty('52312003-0'), null);
+  assert.equal(splitMarkQty('52312003-1234'), null);
+});
 
 const live = JSON.parse(readFileSync(new URL('./fixtures/epm001_live.json', import.meta.url), 'utf8'));
 const lbs = (kg) => Math.round(kg * LB_PER_KG * 100) / 100;
